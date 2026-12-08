@@ -2,7 +2,7 @@
 # Fine-Tuning Qwen2.5-3B-Instruct with GRPO for Mathematical Reasoning
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue?style=for-the-badge&logo=python&logoColor=white)
-![License](https://img.shields.io/badge/license-Apache_2.0-red?style=for-the-badge&logo=apache&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge&logo=apache&logoColor=white)
 ![Hugging Face](https://img.shields.io/badge/Hugging_Face-Deployed-yellow?style=for-the-badge&logo=huggingface&logoColor=yellow)
 
 
