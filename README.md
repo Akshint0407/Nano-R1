@@ -2,11 +2,11 @@
 # Fine-Tuning Qwen2.5-3B-Instruct with GRPO for Mathematical Reasoning
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue?style=for-the-badge&logo=python&logoColor=white)
-![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge&logo=apache&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
 ![Hugging Face](https://img.shields.io/badge/Hugging_Face-Deployed-yellow?style=for-the-badge&logo=huggingface&logoColor=yellow)
 
 
-This repository contains code for fine-tuning the **Qwen2.5-3B-Instruct** model using **GRPO (Generalized Reward Policy Optimization)** on the **GSM8K** dataset. The goal is to improve the model's ability to solve mathematical reasoning problems through reinforcement learning with custom reward functions.
+This repository contains code for fine-tuning the **Qwen2.5-3B-Instruct** model using **GRPO (Group Relative Policy Optimization)** on the **GSM8K** dataset. The goal is to improve the model's ability to solve mathematical reasoning problems through reinforcement learning with custom reward functions.
 
 ## 🚀 Deployment
 
@@ -34,7 +34,7 @@ pip install unsloth vllm trl datasets
 ```
 ## Additional dependencies
 ```bash
-pip install torch transformers sentence piece accelerate
+pip install torch transformers sentencepiece accelerate
 ```
 
 ## Hardware Recommendations:
@@ -58,8 +58,7 @@ Run the notebook:
 jupyter notebook nano_r1_model.ipynb
 ```
 Key Configuration (in notebook):
-```python```
-```
+```python
 model, tokenizer = FastLanguageModel.from_pretrained(
     model_name = "Qwen/Qwen2.5-3B-Instruct",
     max_seq_length = 1024,
@@ -75,12 +74,11 @@ The GRPO trainer optimizes for:
   
 -  KL Regularization: Maintains policy stability
   
--  Efficiency: Processes 8 generations per batch
+-  Efficiency: Samples 8 generations per prompt (`num_generations = 8`)
   
--  Training Progress (replace with actual metrics screenshot)
 
 ## 📜 License  
-This project is licensed under the **Apache License 2.0** - see the [LICENSE](LICENSE) file for full terms.  
+This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for full terms.  
 
 ## 🙏 Acknowledgments
 - Unsloth for optimization tools
@@ -100,7 +98,7 @@ This project is licensed under the **Apache License 2.0** - see the [LICENSE](LI
 
 - Performance improvements
 
-=======
+## 🖥️ Full-Stack App
 
 Qwen2.5-3B-Instruct, fine-tuned with **GRPO** on **GSM8K** for math reasoning — now wrapped
 in a full-stack app instead of a Colab notebook. Every answer comes with the reasoning
@@ -114,6 +112,7 @@ apps/
 ├── web/         Next.js (TypeScript, Tailwind) — chat UI, auth, history
 ├── api/         FastAPI + PostgreSQL — accounts, conversations, feedback, orchestration
 └── inference/   FastAPI + vLLM/Unsloth — loads the base model + GRPO LoRA adapter, generates
+                 (or llama.cpp on CPU — plain base model only, no LoRA adapter)
 ```
 
 `web` never talks to `inference` directly — everything goes through `api`, which is what
@@ -140,9 +139,12 @@ docker compose up --build
 - API: http://localhost:8000 (docs at `/docs`)
 - Inference: http://localhost:8001
 
-By default `inference` runs with `USE_STUB_MODEL=true`, so the whole stack works without a
-GPU — it returns a canned reasoning/answer pair instead of running the real model. That's
-enough to build and test `web` and `api` end to end.
+By default, `docker-compose.yml` runs `inference` on CPU through llama.cpp
+(`USE_LLAMA_CPP=true`), so the whole stack works without a GPU. This path serves a plain
+`Qwen2.5-1.5B-Instruct` GGUF model (change it with `LLAMA_CPP_REPO_ID` / `LLAMA_CPP_FILENAME`),
+**not** the GRPO fine-tuned LoRA adapter. For canned answers instead (quick UI smoke tests),
+set `USE_STUB_MODEL: "true"` in the `inference` service's `environment:` block of
+`docker-compose.yml`. Either way, that's enough to build and test `web` and `api` end to end.
 
 ## Running the real model
 
@@ -154,22 +156,27 @@ The stub is only for local dev without a GPU. To serve the actual fine-tuned mod
    pip install -r requirements.txt
    python -m train.train_grpo --max-steps 150 --output-dir grpo_saved_lora
    ```
-2. Point the inference service at it and turn off the stub, in `apps/inference/.env`:
+2. Point the inference service at it and switch to the GPU path, in `apps/inference/.env`:
    ```
    LORA_ADAPTER_PATH=grpo_saved_lora
    USE_STUB_MODEL=false
+   USE_LLAMA_CPP=false
    ```
+   `apps/inference` reads plain environment variables and does not load `.env` itself. Docker
+   Compose passes `apps/inference/.env` in for you, but values set under `environment:` in
+   `docker-compose.yml` (`USE_STUB_MODEL`, `USE_LLAMA_CPP`) take precedence, so change them
+   there too. If you run it directly with `uvicorn`, export these variables first.
 3. Run `apps/inference` on a machine with a GPU (≥16GB VRAM) — either directly
    (`uvicorn app.main:app`) or via its Dockerfile with `--build-arg INSTALL_GPU_DEPS=true`
    on a CUDA base image.
 
 ## Local development (without Docker)
 
-**inference** (needs a GPU for real generation, or leave `USE_STUB_MODEL=true`):
+**inference** (needs a GPU for real generation, or set `USE_STUB_MODEL=true` for canned answers):
 ```bash
 cd apps/inference
 pip install fastapi "uvicorn[standard]" pydantic
-uvicorn app.main:app --reload --port 8001
+USE_STUB_MODEL=true uvicorn app.main:app --reload --port 8001
 ```
 
 **api** (needs Postgres running — `docker compose up postgres` is the easy way):
@@ -203,4 +210,3 @@ into a callable script — same system prompt, same reward functions
 `soft_format_reward_func`, `xmlcount_reward_func`), same GRPO config. A LoRA adapter you've
 already trained with the old script drops straight into `LORA_ADAPTER_PATH` and works with
 `apps/inference` unchanged.
->>>>>>> 9720a06 (Add my files and changes)
