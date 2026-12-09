@@ -1,0 +1,28 @@
+# Environment files (copy the .env.example files instead; never commit real secrets)
+.env
+.env.*
+!.env.example
+apps/*/.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Training / model artifacts
+outputs/
+grpo_saved_lora/
+*.gguf
+wandb/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

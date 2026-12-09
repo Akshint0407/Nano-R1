@@ -89,6 +89,8 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 
 - OpenAI for the GSM8K dataset
 
+- willccbb's [GRPO demo gist](https://gist.github.com/willccbb/4676755236bb08cab5f4e54a0475d6fb), which the reward functions and the XML reasoning format are adapted from
+
 ## 🤝 Contributing
 - Contributions are welcome! Please open an issue or PR for:
 
