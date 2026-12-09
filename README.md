@@ -203,12 +203,3 @@ npm run dev
 - `messages` — each question + the model's `reasoning` and `answer`
 - `feedback` — a user's rating (+1 / -1) on one message, the signal that can seed a future
   reward pass on top of the existing GRPO reward functions
-
-## What's unchanged from the original script
-
-`apps/inference/train/train_grpo.py` is the original `nano_r1_model.py` logic, reorganized
-into a callable script — same system prompt, same reward functions
-(`correctness_reward_func`, `int_reward_func`, `strict_format_reward_func`,
-`soft_format_reward_func`, `xmlcount_reward_func`), same GRPO config. A LoRA adapter you've
-already trained with the old script drops straight into `LORA_ADAPTER_PATH` and works with
-`apps/inference` unchanged.
