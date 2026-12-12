@@ -1,205 +1,170 @@
 # Nano-R1
-# Fine-Tuning Qwen2.5-3B-Instruct with GRPO for Mathematical Reasoning
+
+### Fine-Tuning Qwen2.5-3B-Instruct with GRPO for Mathematical Reasoning
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue?style=for-the-badge&logo=python&logoColor=white)
-![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
-![Hugging Face](https://img.shields.io/badge/Hugging_Face-Deployed-yellow?style=for-the-badge&logo=huggingface&logoColor=yellow)
+![License](https://img.shields.io/badge/license-Apache_2.0-red?style=for-the-badge&logo=apache&logoColor=white)
+[![Hugging Face](https://img.shields.io/badge/Hugging_Face-Deployed-yellow?style=for-the-badge&logo=huggingface&logoColor=yellow)](https://huggingface.co/Akshint47/Nano_R1_Model)
 
+This repository contains code for fine-tuning **Qwen2.5-3B-Instruct** with **GRPO (Group Relative Policy Optimization)** on the **GSM8K** dataset. The goal is to improve the model's ability to solve grade-school math word problems by reasoning step by step, using reinforcement learning with custom reward functions instead of labeled reasoning traces.
 
-This repository contains code for fine-tuning the **Qwen2.5-3B-Instruct** model using **GRPO (Group Relative Policy Optimization)** on the **GSM8K** dataset. The goal is to improve the model's ability to solve mathematical reasoning problems through reinforcement learning with custom reward functions.
+## 🚀 Model
 
-## 🚀 Deployment
+The fine-tuned model is available on Hugging Face:
 
-The fine-tuned model is deployed on Hugging Face and can be accessed here:  
-🔗 **[Hugging Face Model Hub](https://huggingface.co/Akshint47/Nano_R1_Model)** 
+🔗 **[Akshint47/Nano_R1_Model](https://huggingface.co/Akshint47/Nano_R1_Model)**
 
-You can interact with the model directly or integrate it into your projects using the Hugging Face `transformers` library.
+The repo contains the merged 16-bit weights, tokenizer files, and the LoRA adapter.
 
 ## ✨ Features
 
-- **Efficient Fine-Tuning**: Uses Unsloth and LoRA for faster training with reduced GPU memory.
-- **Custom Reward Engineering**:
-  - Correctness (answer accuracy)
-  - Format adherence (XML-structured reasoning)
-  - Integer validation
-  - XML completeness scoring
-- **vLLM Integration**: Accelerates inference during training.
-- **GSM8K Focus**: Optimized for mathematical word problems.
+- **Efficient fine-tuning:** Unsloth and LoRA keep GPU memory low enough for a single T4.
+- **Custom reward engineering:**
+  - Correctness: does the extracted answer match the ground truth?
+  - Format adherence: is the response in the required XML structure?
+  - Integer validation: is the final answer a whole number?
+  - XML completeness: partial credit for each correct tag.
+- **vLLM integration:** fast generation during training.
+- **GSM8K focus:** optimized for mathematical word problems.
 
-## 📋 Requirements
+## 📁 Repository Structure
 
-```bash
-# Core packages
-pip install unsloth vllm trl datasets
-```
-## Additional dependencies
-```bash
-pip install torch transformers sentencepiece accelerate
-```
-
-## Hardware Recommendations:
-
-GPU with ≥16GB VRAM (e.g., NVIDIA T4, A10G, or better)
-
-Recommended: CUDA 12.x and cuDNN 8.6+
+| File | Description |
+|---|---|
+| `nano_r1_model.ipynb` | Full training notebook (setup, rewards, GRPO training, saving and pushing to the Hub) |
+| `requirements.txt` | Python dependencies |
+| `LICENSE` | Apache 2.0 |
 
 ## 🛠️ Setup & Usage
-Install dependencies:
+
+**Easiest option:** open `nano_r1_model.ipynb` in Google Colab and select a GPU runtime (T4 or better).
+
+**Local setup:**
 
 ```bash
 git clone https://github.com/Akshint0407/Nano-R1.git
 cd Nano-R1
 pip install -r requirements.txt
-```
-
-Run the notebook:
-
-```bash
 jupyter notebook nano_r1_model.ipynb
 ```
-Key Configuration (in notebook):
+
+**Hardware:** a GPU with 16 GB VRAM or more (e.g. NVIDIA T4, A10G) and CUDA 12.x.
+
+### Hugging Face token
+
+Pushing the model to the Hub needs a Hugging Face access token with **write** access. Create one at [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens).
+
+Never paste the token into the notebook. In Colab, store it under **Secrets** (key icon in the sidebar) and read it like this:
+
 ```python
-model, tokenizer = FastLanguageModel.from_pretrained(
-    model_name = "Qwen/Qwen2.5-3B-Instruct",
-    max_seq_length = 1024,
-    load_in_4bit = True,
-    max_lora_rank = 64
-)
+from google.colab import userdata
+from huggingface_hub import login
+
+login(token=userdata.get("HF_TOKEN"))
 ```
 
-## 📊 Training Process
-The GRPO trainer optimizes for:
+## ⚙️ Training Configuration
 
--  Reward Maximization: Combined score from all reward functions
-  
--  KL Regularization: Maintains policy stability
-  
--  Efficiency: Samples 8 generations per prompt (`num_generations = 8`)
-  
+| Setting | Value |
+|---|---|
+| Base model | `Qwen/Qwen2.5-3B-Instruct` (4-bit via Unsloth) |
+| Method | GRPO with LoRA (rank 64, alpha 64) |
+| Dataset | [GSM8K](https://huggingface.co/datasets/openai/gsm8k) (train split) |
+| Max sequence length | 1024 |
+| Max prompt / completion length | 256 / 200 tokens |
+| Generations per prompt | 8 |
+| Learning rate | 5e-6 (cosine schedule, 10% warmup) |
+| Optimizer | `adamw_8bit` |
+| Training steps | 150 <!-- update to match your latest run --> |
 
-## 📜 License  
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for full terms.  
+The model is trained to answer in this format:
+
+```
+<reasoning>
+...step-by-step reasoning...
+</reasoning>
+<answer>
+...final number...
+</answer>
+```
+
+## 🏆 Reward Functions
+
+| Reward | Max score | What it checks |
+|---|---|---|
+| `correctness_reward_func` | 2.0 | Extracted answer equals the GSM8K answer |
+| `int_reward_func` | 0.5 | Extracted answer is a whole number |
+| `strict_format_reward_func` | 0.5 | Exact XML layout, including newlines |
+| `soft_format_reward_func` | 0.5 | `<reasoning>` then `<answer>` blocks present |
+| `xmlcount_reward_func` | 0.5 | Partial credit per correct tag, small penalty for extra text |
+
+GRPO samples 8 responses per question, scores each with these functions, and updates the model toward the responses that scored higher than the group average.
+
+## 📊 Results
+
+<!-- Add your reward curve screenshot here, e.g.: ![Reward curve](images/reward_curve.png) -->
+
+<!-- Fill in after evaluating on held-out GSM8K test questions:
+
+| Model | GSM8K accuracy | Format compliance |
+|---|---|---|
+| Qwen2.5-3B-Instruct (base) | XX% | XX% |
+| Nano-R1 (this repo) | XX% | XX% |
+-->
+
+## 💬 Using the Model
+
+```python
+from unsloth import FastLanguageModel
+
+model, tokenizer = FastLanguageModel.from_pretrained(
+    "Akshint47/Nano_R1_Model",
+    max_seq_length=1024,
+    load_in_4bit=True,
+)
+FastLanguageModel.for_inference(model)
+
+system_prompt = """
+Respond in the following format:
+<reasoning>
+...
+</reasoning>
+<answer>
+...
+</answer>
+"""
+
+messages = [
+    {"role": "system", "content": system_prompt},
+    {"role": "user", "content": "Natalia sold clips to 48 of her friends in April, and then she sold half as many clips in May. How many clips did Natalia sell altogether in April and May?"},
+]
+
+inputs = tokenizer.apply_chat_template(
+    messages, add_generation_prompt=True, return_tensors="pt"
+).to("cuda")
+
+outputs = model.generate(input_ids=inputs, max_new_tokens=256)
+print(tokenizer.decode(outputs[0][inputs.shape[-1]:], skip_special_tokens=True))
+```
+
+## ⚠️ Limitations
+
+- Trained only on GSM8K-style arithmetic word problems, so it may not generalize to other kinds of reasoning.
+- A short GRPO run improves format following more reliably than it improves raw accuracy.
+- Like any language model, it can produce confident but wrong answers.
 
 ## 🙏 Acknowledgments
-- Unsloth for optimization tools
 
-- Hugging Face for models and datasets
-
-- vLLM for fast inference
-
-- OpenAI for the GSM8K dataset
-
-- willccbb's [GRPO demo gist](https://gist.github.com/willccbb/4676755236bb08cab5f4e54a0475d6fb), which the reward functions and the XML reasoning format are adapted from
+- [Unsloth](https://github.com/unslothai/unsloth) for training optimizations
+- [Hugging Face](https://huggingface.co/) for models, TRL and hosting
+- [vLLM](https://github.com/vllm-project/vllm) for fast inference
+- [OpenAI](https://huggingface.co/datasets/openai/gsm8k) for the GSM8K dataset
+- [DeepSeek-R1](https://arxiv.org/abs/2501.12948) for the inspiration
 
 ## 🤝 Contributing
-- Contributions are welcome! Please open an issue or PR for:
 
-- Bug fixes
+Contributions are welcome. Please open an issue or pull request for bug fixes, additional reward functions, or evaluation scripts.
 
-- Additional reward functions
+## 📜 License
 
-- Performance improvements
-
-## 🖥️ Full-Stack App
-
-Qwen2.5-3B-Instruct, fine-tuned with **GRPO** on **GSM8K** for math reasoning — now wrapped
-in a full-stack app instead of a Colab notebook. Every answer comes with the reasoning
-trace the model produced, and users can rate it right/wrong, which is stored as replay
-data for a future GRPO reward pass.
-
-## Architecture
-
-```
-apps/
-├── web/         Next.js (TypeScript, Tailwind) — chat UI, auth, history
-├── api/         FastAPI + PostgreSQL — accounts, conversations, feedback, orchestration
-└── inference/   FastAPI + vLLM/Unsloth — loads the base model + GRPO LoRA adapter, generates
-                 (or llama.cpp on CPU — plain base model only, no LoRA adapter)
-```
-
-`web` never talks to `inference` directly — everything goes through `api`, which is what
-writes to Postgres and enforces auth. `inference` is stateless and only knows about the
-model.
-
-## Quick start (Docker Compose)
-
-Each app needs a `.env` file — copy the examples first:
-
-```bash
-cp apps/web/.env.example apps/web/.env
-cp apps/api/.env.example apps/api/.env
-cp apps/inference/.env.example apps/inference/.env
-```
-
-Then:
-
-```bash
-docker compose up --build
-```
-
-- Web: http://localhost:3000
-- API: http://localhost:8000 (docs at `/docs`)
-- Inference: http://localhost:8001
-
-By default, `docker-compose.yml` runs `inference` on CPU through llama.cpp
-(`USE_LLAMA_CPP=true`), so the whole stack works without a GPU. This path serves a plain
-`Qwen2.5-1.5B-Instruct` GGUF model (change it with `LLAMA_CPP_REPO_ID` / `LLAMA_CPP_FILENAME`),
-**not** the GRPO fine-tuned LoRA adapter. For canned answers instead (quick UI smoke tests),
-set `USE_STUB_MODEL: "true"` in the `inference` service's `environment:` block of
-`docker-compose.yml`. Either way, that's enough to build and test `web` and `api` end to end.
-
-## Running the real model
-
-The stub is only for local dev without a GPU. To serve the actual fine-tuned model:
-
-1. Train (or reuse your existing) LoRA adapter:
-   ```bash
-   cd apps/inference
-   pip install -r requirements.txt
-   python -m train.train_grpo --max-steps 150 --output-dir grpo_saved_lora
-   ```
-2. Point the inference service at it and switch to the GPU path, in `apps/inference/.env`:
-   ```
-   LORA_ADAPTER_PATH=grpo_saved_lora
-   USE_STUB_MODEL=false
-   USE_LLAMA_CPP=false
-   ```
-   `apps/inference` reads plain environment variables and does not load `.env` itself. Docker
-   Compose passes `apps/inference/.env` in for you, but values set under `environment:` in
-   `docker-compose.yml` (`USE_STUB_MODEL`, `USE_LLAMA_CPP`) take precedence, so change them
-   there too. If you run it directly with `uvicorn`, export these variables first.
-3. Run `apps/inference` on a machine with a GPU (≥16GB VRAM) — either directly
-   (`uvicorn app.main:app`) or via its Dockerfile with `--build-arg INSTALL_GPU_DEPS=true`
-   on a CUDA base image.
-
-## Local development (without Docker)
-
-**inference** (needs a GPU for real generation, or set `USE_STUB_MODEL=true` for canned answers):
-```bash
-cd apps/inference
-pip install fastapi "uvicorn[standard]" pydantic
-USE_STUB_MODEL=true uvicorn app.main:app --reload --port 8001
-```
-
-**api** (needs Postgres running — `docker compose up postgres` is the easy way):
-```bash
-cd apps/api
-pip install -r requirements.txt
-alembic upgrade head
-uvicorn app.main:app --reload --port 8000
-```
-
-**web**:
-```bash
-cd apps/web
-npm install
-npm run dev
-```
-
-## Data model
-
-- `users` — accounts (email + hashed password)
-- `conversations` — one per problem-solving session
-- `messages` — each question + the model's `reasoning` and `answer`
-- `feedback` — a user's rating (+1 / -1) on one message, the signal that can seed a future
-  reward pass on top of the existing GRPO reward functions
+Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) for details.
