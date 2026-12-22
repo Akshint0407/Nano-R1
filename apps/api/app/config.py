@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     inference_service_url: str = "http://localhost:8001"
     inference_api_key: str = "change-me"
+    # CPU inference of the 3B model can take a minute or more per answer, so allow plenty of time.
+    inference_timeout_seconds: float = 300.0
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

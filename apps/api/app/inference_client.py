@@ -14,7 +14,7 @@ def solve(question: str) -> dict:
             f"{settings.inference_service_url}/generate",
             json={"question": question},
             headers={"X-API-Key": settings.inference_api_key},
-            timeout=120.0,
+            timeout=settings.inference_timeout_seconds,
         )
         response.raise_for_status()
     except httpx.HTTPError as exc:

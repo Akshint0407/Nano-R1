@@ -38,7 +38,8 @@ def extract_xml_reasoning(text: str) -> str:
     if "<reasoning>" not in text:
         return ""
     reasoning = text.split("<reasoning>")[-1]
-    reasoning = reasoning.split("</reasoning>")[0]
+    # Nano-R1 v1 often omits </reasoning>, so also stop at the answer block.
+    reasoning = reasoning.split("</reasoning>")[0].split("<answer>")[0]
     return reasoning.strip()
 
 
@@ -67,6 +68,14 @@ class ModelRunner:
     def is_loaded(self) -> bool:
         return self._loaded
 
+    def load(self) -> None:
+        """Load the model now (used by the startup preload). Errors are logged, not raised,
+        so a failed preload leaves the service up and the next request retries the load."""
+        try:
+            self._load()
+        except Exception:
+            logger.exception("Model preload failed; will retry on first request.")
+
     def _load(self) -> None:
         if self._loaded:
             return
@@ -81,19 +90,27 @@ class ModelRunner:
 
             if self._settings.use_llama_cpp:
                 logger.info(
-                    "USE_LLAMA_CPP=true — loading %s/%s via llama.cpp (CPU, no GPU/LoRA adapter).",
-                    self._settings.llama_cpp_repo_id,
-                    self._settings.llama_cpp_filename,
+                    "USE_LLAMA_CPP=true — loading %s via llama.cpp (CPU, no GPU/LoRA adapter).",
+                    self._settings.llama_cpp_model_path
+                    or f"{self._settings.llama_cpp_repo_id}/{self._settings.llama_cpp_filename}",
                 )
                 from llama_cpp import Llama  # imported lazily: not needed on the GPU path
 
-                self._model = Llama.from_pretrained(
-                    repo_id=self._settings.llama_cpp_repo_id,
-                    filename=self._settings.llama_cpp_filename,
+                llama_kwargs = dict(
                     n_ctx=self._settings.llama_cpp_n_ctx,
                     n_threads=self._settings.llama_cpp_n_threads,
+                    n_threads_batch=self._settings.llama_cpp_n_threads,
                     verbose=False,
                 )
+                if self._settings.llama_cpp_model_path:
+                    logger.info("Using local GGUF %s", self._settings.llama_cpp_model_path)
+                    self._model = Llama(model_path=self._settings.llama_cpp_model_path, **llama_kwargs)
+                else:
+                    self._model = Llama.from_pretrained(
+                        repo_id=self._settings.llama_cpp_repo_id,
+                        filename=self._settings.llama_cpp_filename,
+                        **llama_kwargs,
+                    )
                 self._loaded = True
                 logger.info("llama.cpp model loaded (CPU).")
                 return
@@ -150,9 +167,8 @@ class ModelRunner:
         )
 
     def _llama_cpp_generate(self, question: str, max_new_tokens: int | None) -> GenerationResult:
-        """CPU path via llama.cpp. This is a plain (non-GRPO-tuned) instruct model, so
-        it follows the <reasoning>/<answer> format because it's a decent instruction
-        follower, not because it was RL-trained on it like the LoRA adapter path."""
+        """CPU path via llama.cpp, using the GGUF build of the GRPO-tuned model that the
+        Docker image bakes in (or whichever GGUF the settings point to)."""
         max_new_tokens = max_new_tokens or self._settings.max_new_tokens
         output = self._model.create_chat_completion(
             messages=[

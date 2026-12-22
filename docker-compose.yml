@@ -24,7 +24,9 @@ services:
     environment:
       USE_STUB_MODEL: "false" # canned "42" answers — leave true only for quick UI smoke tests
       USE_LLAMA_CPP: "true"   # CPU path (llama.cpp), no GPU needed — what runs on a laptop
-      # LLAMA_CPP_REPO_ID: Qwen/Qwen2.5-1.5B-Instruct-GGUF   # default; bump to 3B if your machine can take it
+      # The image bakes in Akshint47/Nano_R1_Model converted to GGUF (LLAMA_CPP_MODEL_PATH=/models/nano-r1.gguf).
+      # Unset LLAMA_CPP_MODEL_PATH to fall back to downloading LLAMA_CPP_REPO_ID/LLAMA_CPP_FILENAME instead.
+      # LLAMA_CPP_REPO_ID: Qwen/Qwen2.5-1.5B-Instruct-GGUF
       # LLAMA_CPP_FILENAME: qwen2.5-1.5b-instruct-q4_k_m.gguf
     ports:
       - "8001:8000" # Maps Host:8001 to Container:8000
