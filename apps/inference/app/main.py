@@ -1,4 +1,5 @@
 import logging
+import threading
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 
@@ -9,6 +10,14 @@ from .schemas import GenerateRequest, GenerateResponse, HealthResponse
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="Nano-R1 Inference Service", version="0.1.0")
+
+
+@app.on_event("startup")
+def preload_model() -> None:
+    # Runs in a thread so the server (and /health) is up immediately; a request
+    # that arrives mid-load simply waits on the runner's lock.
+    if get_settings().preload_model:
+        threading.Thread(target=runner.load, name="model-preload", daemon=True).start()
 
 
 def require_api_key(x_api_key: str | None = Header(default=None)) -> None:

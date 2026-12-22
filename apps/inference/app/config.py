@@ -25,8 +25,18 @@ class Settings:
     # on a CPU-only machine; swap for a 3B build if your machine can handle it.
     llama_cpp_repo_id: str = os.getenv("LLAMA_CPP_REPO_ID", "Qwen/Qwen2.5-1.5B-Instruct-GGUF")
     llama_cpp_filename: str = os.getenv("LLAMA_CPP_FILENAME", "qwen2.5-1.5b-instruct-q4_k_m.gguf")
+    # Local GGUF file. When set (the Docker image bakes in the converted
+    # Akshint47/Nano_R1_Model here), it is used instead of the repo id/filename above.
+    llama_cpp_model_path: str | None = os.getenv("LLAMA_CPP_MODEL_PATH") or None
     llama_cpp_n_ctx: int = int(os.getenv("LLAMA_CPP_N_CTX", "2048"))
-    llama_cpp_n_threads: int = int(os.getenv("LLAMA_CPP_N_THREADS", str(os.cpu_count() or 4)))
+    # One thread per physical core, assuming two logical CPUs each. Using every logical
+    # CPU was over 20x slower (0.3 vs 7 tokens/s on a 4-core/8-thread laptop).
+    llama_cpp_n_threads: int = int(
+        os.getenv("LLAMA_CPP_N_THREADS", str(max(1, (os.cpu_count() or 8) // 2)))
+    )
+    # Load the model in the background as soon as the service starts, so the first
+    # request doesn't pay the load time.
+    preload_model: bool = os.getenv("PRELOAD_MODEL", "true").lower() == "true"
     api_key: str | None = os.getenv("INFERENCE_API_KEY")  # shared secret with apps/api
     host: str = os.getenv("HOST", "0.0.0.0")
     port: int = int(os.getenv("PORT", "8001"))
